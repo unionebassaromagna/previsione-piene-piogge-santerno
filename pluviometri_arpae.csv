@@ -1,0 +1,125 @@
+station_id,network,lat,lon,elev_m,has_precip
+Alberino,simnbo,44.64899,11.65006,11.0,True
+Alfonsine,simnbo,44.50393,12.04777,14.0,True
+Anzola,simnbo,44.55208,11.19663,37.0,True
+Barco,simnbo,44.06085,11.39765,720.0,True
+Bassarone cassa,simnbo,44.61111,11.823,5.0,True
+Bazzano,simnbo,44.50828,11.08392,82.0,True
+Bertinoro,simnbo,44.15206,12.14217,139.0,True
+Bibbiana,spdsra,44.12973,11.5135,858.0,True
+Bologna San Luca,simnbo,44.4787,11.29836,286.0,True
+Bologna idrografico,simnbo,44.49972,11.34611,84.0,True
+Borgo Tossignano,simnbo,44.27467,11.57899,98.0,True
+Budrio Olmo,simnbo,44.54052,11.56922,18.0,True
+Ca' Bortolani,simnbo,44.3468,11.08455,691.0,True
+Caminate,spdsra,44.11438,12.00404,370.0,True
+Campigna,spdsra,43.87178,11.7472,1060.0,True
+Canocchia Botte monte,simnbo,44.5342,11.2803,36.0,True
+Capaccio,spdsra,43.92525,11.89186,295.0,True
+Casaglia,spdsra,44.03811,11.51757,750.0,True
+Casalecchio canale,simnbo,44.47563,11.2811,63.0,True
+Casalecchio canonica,simnbo,44.48787,11.28812,54.0,True
+Casola Valsenio,simnbo,44.22714,11.63234,154.0,True
+Casoni di Romagna,simnbo,44.2536,11.42536,708.0,True
+Castel San Pietro Arpa,agrmet,44.41112,11.59701,58.0,True
+Castel del Rio,simnbo,44.21436,11.50565,183.0,True
+Casteldelci,simnbo,43.78817,12.14274,720.0,True
+Castrocaro,spdsra,44.17012,11.9494,66.0,True
+Centonara,simnbo,44.47195,11.51056,41.0,True
+Civitella,spdsra,43.99349,11.9453,460.0,True
+Coccolia,spdsra,44.29769,12.11085,14.0,True
+Corniolo,simnbo,43.90708,11.79314,553.0,True
+Corniolo,spdsra,43.92426,11.7933,735.0,True
+Correcchio Sillaro,simnbo,44.45013,11.7296,25.0,True
+Corsicchie,spdsra,43.84597,12.03572,1200.0,True
+Cottede,simnbo,44.10962,11.16931,794.0,True
+Cusercoli,agrmet,44.04111,11.9819,330.0,True
+DIga di Quarto,simnbo,43.89078,12.08634,336.0,True
+Diga di Brasimone,simnbo,44.12921,11.11764,840.0,True
+Diga di Ridracoli,spdsra,43.87008,11.83866,565.0,True
+Dozza,simnbo,44.53397,11.36817,42.0,True
+Faenza,spdsra,44.28688,11.89148,37.0,True
+Farneto,simnbo,44.43615,11.40684,85.0,True
+Firenzuola,simnbo,44.12201,11.37465,476.0,True
+Fondo Martignone,simnbo,44.5203,11.1678,38.0,True
+Forlì Urbana,simnbo,44.22039,12.04182,51.0,True
+Granarolo Faentino,locali,44.36161,11.92193,15.0,True
+Idrovoro Tratturo,cro,44.55489,11.9946,6.0,True
+Imola,simnbo,44.34535,11.71292,42.0,True
+Imola Mario Neri,locali,44.3332,11.74953,68.0,True
+Invaso,simnbo,44.22625,11.22257,460.0,True
+Lama,spdsra,43.83175,11.83771,715.0,True
+Lastra,spdsra,43.90358,11.90114,600.0,True
+Lavezzola,agrmet,44.5635,11.84403,5.0,True
+Lavino di Sopra,simnbo,44.49076,11.22104,75.0,True
+Le Taverne,simnbo,44.24923,11.5875,486.0,True
+Lodolone,spdsra,44.19758,11.87488,250.0,True
+Loiano Meteo,simnbo,44.26087,11.3282,741.0,True
+Loiano Renana,simnbo,44.26352,11.34155,675.0,True
+Lugo RA,cro,44.4177,11.91331,14.0,True
+Madonna dei Fornelli,simnbo,44.21571,11.25681,900.0,True
+Maiano,spdsra,43.89269,12.19345,570.0,True
+Marradi,spdsra,44.07741,11.61388,350.0,True
+Massarolo,simnbo,44.53533,11.61491,21.0,True
+Matellica,spdsra,44.23218,12.23401,19.0,True
+Mezzolara,agrmet,44.57105,11.53379,20.0,True
+Modigliana Arpa,agrmet,44.12022,11.80825,556.0,True
+Molinetto,simnbo,44.43479,11.69647,29.0,True
+Molino di Zena,simnbo,44.34516,11.36785,214.0,True
+Monghidoro,simnbo,44.22519,11.32364,825.0,True
+Monte Albano,simnbo,44.22432,11.67342,480.0,True
+Monte Ceresa,simnbo,44.34746,11.39303,411.0,True
+Monte Faggiola,simnbo,44.1444,11.49666,929.0,True
+Monte Grosso,spdsra,44.07186,11.87238,670.0,True
+Monte Iottone,spdsra,43.99691,12.16866,365.0,True
+Monte Romano,spdsra,44.13487,11.65293,705.0,True
+Monte San Pietro,simnbo,44.4403,11.13837,291.0,True
+Montriolo,spdsra,43.92264,11.95766,685.0,True
+Monzuno,simnbo,44.28002,11.26172,613.0,True
+Mordano Bubano,cro,44.42099,11.80877,16.0,True
+Paderno,simnbo,44.45556,11.31083,194.0,True
+Padulle Sala Bolognese,agrmet,44.62775,11.29056,25.0,True
+Palazzuolo sul Senio,simnbo,44.11647,11.54608,500.0,True
+Piancaldoli,simnbo,44.2148,11.43299,500.0,True
+Pianoro,simnbo,44.37101,11.3399,174.0,True
+Ponte Albergone,simnbo,44.40142,12.02381,17.0,True
+Ponte Braldo,spdsra,44.26279,11.99295,26.0,True
+Ponte Chiavica,cro,44.56128,12.24389,4.0,True
+Ponte Vico,spdsra,44.33002,12.03134,20.0,True
+Pratacci,spdsra,44.00237,11.66536,750.0,True
+Premilcuore,simnbo,43.98494,11.78709,427.0,True
+Prugnolo,simnbo,44.38998,11.49457,276.0,True
+Ravenna urbana,simnbo,44.415,12.20003,27.0,True
+Riola di Vergato,simnbo,44.23029,11.05908,254.0,True
+Rocca San Casciano Meteo,simnbo,44.05597,11.84312,250.0,True
+Rontana,spdsra,44.22699,11.73784,370.0,True
+Roversano,spdsra,44.08571,12.20682,175.0,True
+Rullato,simnbo,43.95038,12.08401,620.0,True
+S. Agata sul Santerno,agrmet,44.44853,11.86667,10.0,True
+S. Antonio Arpa,agrmet,44.55254,11.69918,8.0,True
+S. Antonio Renana,simnbo,44.56532,11.71696,10.0,True
+S. Cassiano sul Lamone,simnbo,44.14833,11.69139,226.0,True
+S. Clemente,simnbo,44.31916,11.49065,166.0,True
+S. Maria Nova,spdsra,44.21506,12.16992,21.0,True
+S. Martino in Casola,simnbo,44.48405,11.15124,125.0,True
+S. Pietro in Vincoli,agrmet,44.31392,12.1602,5.0,True
+S. Ruffillo Savena,simnbo,44.45378,11.36519,92.0,True
+S. Zeno,simnbo,44.0211,11.88026,280.0,True
+Saletto,simnbo,44.63232,11.44114,18.0,True
+Santerno Senio 1,cro,44.40099,11.86376,16.0,True
+Santerno Senio 2,cro,44.36821,11.83876,19.0,True
+Sasso Marconi Arpa,locali,44.43967,11.24125,275.0,True
+Sasso Morelli,agrmet,44.41953,11.75408,19.0,True
+Serpieri,simnbo,44.54841,11.36743,28.0,True
+Settefonti,simnbo,44.40274,11.46209,321.0,True
+Tebano,spdsra,44.29424,11.78295,51.0,True
+Trebbio,spdsra,44.13697,11.83716,570.0,True
+Tredozio,simnbo,44.082,11.74533,330.0,True
+Umana,simnbo,44.57337,12.10134,-1.0,True
+Vallicelle,spdsra,44.02939,11.8049,405.0,True
+Varignana lago rio rosso,simnbo,44.41408,11.52486,87.0,True
+Vergato,simnbo,44.2878,11.11313,193.0,True
+Verghereto,simnbo,43.79417,12.00472,805.0,True
+Villa Ghigi,simnbo,44.47611,11.32556,203.0,True
+Voltre,spdsra,44.03248,12.04326,270.0,True
+Zola Predosa,agrmet,44.49614,11.20006,65.0,True

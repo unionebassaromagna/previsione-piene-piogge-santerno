@@ -1,0 +1,140 @@
+{
+  "Borgo Tossignano": {
+    "mode": "ml_ensemble",
+    "n_samples": 581,
+    "n_events": 4,
+    "feature_cols": [
+      "bt_q_imp",
+      "bt_q_body",
+      "bt_q_slow",
+      "bt_seas_base"
+    ],
+    "zero_base_m": 0.101,
+    "peak_gain": 1.22,
+    "rmse_m": 0.183,
+    "mae_m": 0.129,
+    "rmse_insample_m": 0.167,
+    "mae_insample_m": 0.117,
+    "min_obs_m": 0.007,
+    "max_obs_m": 2.142,
+    "loeo_by_event": {
+      "Settembre 2024": {
+        "n_hours": 134,
+        "obs_peak_m": 2.14,
+        "obs_peak_time_utc": "2024-09-18 18:00",
+        "pred_peak_insample_m": 1.96,
+        "pred_peak_loeo_m": 1.99,
+        "peak_err_loeo_m": -0.15,
+        "peak_dt_h_loeo": 4.0,
+        "rmse_loeo_m": 0.191,
+        "mae_loeo_m": 0.121,
+        "r2_loeo": 0.799
+      },
+      "Marzo 2025": {
+        "n_hours": 133,
+        "obs_peak_m": 2.12,
+        "obs_peak_time_utc": "2025-03-14 10:00",
+        "pred_peak_insample_m": 2.23,
+        "pred_peak_loeo_m": 2.1,
+        "peak_err_loeo_m": -0.02,
+        "peak_dt_h_loeo": -1.0,
+        "rmse_loeo_m": 0.179,
+        "mae_loeo_m": 0.121,
+        "r2_loeo": 0.839
+      },
+      "Dicembre 2025": {
+        "n_hours": 157,
+        "obs_peak_m": 1.1,
+        "obs_peak_time_utc": "2025-12-25 15:00",
+        "pred_peak_insample_m": 1.44,
+        "pred_peak_loeo_m": 1.48,
+        "peak_err_loeo_m": 0.39,
+        "peak_dt_h_loeo": 0.0,
+        "rmse_loeo_m": 0.191,
+        "mae_loeo_m": 0.162,
+        "r2_loeo": 0.686
+      },
+      "Novembre 2026": {
+        "n_hours": 157,
+        "obs_peak_m": 2.02,
+        "obs_peak_time_utc": "2026-11-12 20:00",
+        "pred_peak_insample_m": 1.87,
+        "pred_peak_loeo_m": 1.8,
+        "peak_err_loeo_m": -0.21,
+        "peak_dt_h_loeo": -1.0,
+        "rmse_loeo_m": 0.173,
+        "mae_loeo_m": 0.112,
+        "r2_loeo": 0.703
+      }
+    }
+  },
+  "Firenzuola Idro": {
+    "mode": "ml_ensemble",
+    "n_samples": 249,
+    "n_events": 4,
+    "feature_cols": [
+      "fi_q_imp",
+      "fi_q_body",
+      "fi_q_slow",
+      "fi_seas_base"
+    ],
+    "zero_base_m": 0.834,
+    "peak_gain": 1.22,
+    "rmse_m": 0.299,
+    "mae_m": 0.223,
+    "rmse_insample_m": 0.269,
+    "mae_insample_m": 0.201,
+    "min_obs_m": 0.575,
+    "max_obs_m": 3.708,
+    "loeo_by_event": {
+      "Settembre 2024": {
+        "n_hours": 51,
+        "obs_peak_m": 2.17,
+        "obs_peak_time_utc": "2024-09-19 03:00",
+        "pred_peak_insample_m": 2.35,
+        "pred_peak_loeo_m": 2.27,
+        "peak_err_loeo_m": 0.11,
+        "peak_dt_h_loeo": -5.0,
+        "rmse_loeo_m": 0.187,
+        "mae_loeo_m": 0.155,
+        "r2_loeo": 0.829
+      },
+      "Marzo 2025": {
+        "n_hours": 50,
+        "obs_peak_m": 3.71,
+        "obs_peak_time_utc": "2025-03-14 08:00",
+        "pred_peak_insample_m": 3.39,
+        "pred_peak_loeo_m": 3.56,
+        "peak_err_loeo_m": -0.14,
+        "peak_dt_h_loeo": 9.0,
+        "rmse_loeo_m": 0.391,
+        "mae_loeo_m": 0.295,
+        "r2_loeo": 0.414
+      },
+      "Dicembre 2025": {
+        "n_hours": 74,
+        "obs_peak_m": 2.02,
+        "obs_peak_time_utc": "2025-12-24 17:00",
+        "pred_peak_insample_m": 2.01,
+        "pred_peak_loeo_m": 2.04,
+        "peak_err_loeo_m": 0.03,
+        "peak_dt_h_loeo": 21.0,
+        "rmse_loeo_m": 0.247,
+        "mae_loeo_m": 0.196,
+        "r2_loeo": 0.435
+      },
+      "Novembre 2026": {
+        "n_hours": 74,
+        "obs_peak_m": 3.19,
+        "obs_peak_time_utc": "2026-11-12 18:00",
+        "pred_peak_insample_m": 3.13,
+        "pred_peak_loeo_m": 2.96,
+        "peak_err_loeo_m": -0.24,
+        "peak_dt_h_loeo": 0.0,
+        "rmse_loeo_m": 0.336,
+        "mae_loeo_m": 0.249,
+        "r2_loeo": 0.494
+      }
+    }
+  }
+}

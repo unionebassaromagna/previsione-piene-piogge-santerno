@@ -1,0 +1,26 @@
+# Ambienti virtuali Python
+.venv/
+venv/
+env/
+
+# Cache e file compilati Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# File di sistema (macOS / Windows)
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Segreti locali Streamlit (NON pubblicare mai su GitHub!)
+.streamlit/secrets.toml
+
+# Modelli binari rigenerati automaticamente all'avvio sul server Linux
+*.joblib
+
+# Editor / IDE
+.vscode/
+.idea/
