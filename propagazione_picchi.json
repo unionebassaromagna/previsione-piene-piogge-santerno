@@ -1450,25 +1450,25 @@
   "wave_regime_adjustments": {
     "Mordano": {
       "feature": "medio_share",
-      "x_mean": 0.5088,
+      "x_mean": 0.5167,
       "y_mean": 0.2193,
-      "slope": 2.2284,
+      "slope": 1.8992,
       "max_abs_adj_m": 0.8,
       "n_events": 4
     },
     "S.Agata": {
       "feature": "impulsiveness",
-      "x_mean": 0.2253,
+      "x_mean": 0.232,
       "y_mean": 0.2544,
-      "slope": -4.206,
+      "slope": -4.0115,
       "max_abs_adj_m": 0.8,
       "n_events": 4
     },
     "S.Bernardino": {
       "feature": "impulsiveness",
-      "x_mean": 0.2253,
+      "x_mean": 0.232,
       "y_mean": 0.2025,
-      "slope": -3.3206,
+      "slope": -3.1607,
       "max_abs_adj_m": 0.8,
       "n_events": 4
     }

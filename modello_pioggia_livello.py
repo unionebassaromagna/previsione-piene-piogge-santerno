@@ -56,7 +56,7 @@ MODEL_BUNDLE_PATH = BASE_DIR / "modello_pioggia_livello.joblib"
 METRICS_PATH = BASE_DIR / "metriche_pioggia_livello.json"
 _RUNTIME_BUNDLE_CACHE: Optional[dict] = None
 
-MODEL_SCHEMA_VERSION = 8
+MODEL_SCHEMA_VERSION = 9
 UPSTREAM_STATIONS = ("Borgo Tossignano", "Firenzuola Idro")
 ROLLING_WINDOWS_H = (1, 3, 6, 12, 24)
 API_SATURATION_MAX_MM = 42.0
@@ -75,8 +75,10 @@ STATION_FEATURE_COLS: Dict[str, List[str]] = {
         "fi_seas_base",
     ],
     "Borgo Tossignano": [
-        "bt_q_imp",
-        "bt_q_body",
+        "bt_q_alto_imp",
+        "bt_q_medio_imp",
+        "bt_q_alto_body",
+        "bt_q_medio_body",
         "bt_q_slow",
         "bt_seas_base",
     ],
@@ -319,8 +321,8 @@ def build_rainfall_features(
         r_alto,
         soil_saturation_pct=pct,
         anchor_ts=anchor_ts,
-        ia_base_mm=38.0,
-        s_base_mm=68.0,
+        ia_base_mm=24.0,
+        s_base_mm=55.0,
         p_decay=0.945,
     )
     pe_m, sat_m = _continuous_scs_runoff(
@@ -335,20 +337,17 @@ def build_rainfall_features(
     feat["saturazione_pct"] = (0.45 * sat_a + 0.55 * sat_m).round(1)
 
     # Sotto-bacino Alto Santerno -> Firenzuola Idro (138 km²)
-    feat["fi_q_imp"] = np.power(_exp_uh(pe_a, tau_h=0.85, lag_h=0.35, n_res=2).clip(lower=0.0), 0.85)
-    feat["fi_q_body"] = np.power(_exp_uh(pe_a, tau_h=3.00, lag_h=0.35, n_res=2).clip(lower=0.0), 0.85)
+    feat["fi_q_imp"] = np.power(_exp_uh(pe_a, tau_h=0.85, lag_h=0.35, n_res=2).clip(lower=0.0), 0.78)
+    feat["fi_q_body"] = np.power(_exp_uh(pe_a, tau_h=3.00, lag_h=0.35, n_res=2).clip(lower=0.0), 0.78)
     feat["fi_q_slow"] = _exp_uh(pe_a, tau_h=10.50, lag_h=0.0, n_res=1)
     feat["fi_seas_base"] = seas_pos
 
-    # Raccordo per conservazione di massa Alto (+1.6..1.75h) + Medio (+0.45h) -> Borgo Tossignano (332 km²)
-    # Peso maggiore su Alto Santerno (bacino montano più ripido) ed esponente impulsivo lineare per
-    # distinguere le piene convettive intense (es. picchi appenninici) dalle piogge prolungate moderate
-    bt_imp = 0.68 * _exp_uh(pe_a, tau_h=0.90, lag_h=1.75, n_res=2) + 0.32 * _exp_uh(pe_m, tau_h=0.95, lag_h=0.45, n_res=2)
-    bt_body = 0.63 * _exp_uh(pe_a, tau_h=2.80, lag_h=1.60, n_res=2) + 0.37 * _exp_uh(pe_m, tau_h=2.60, lag_h=0.45, n_res=2)
-    bt_slow = 0.55 * _exp_uh(pe_a, tau_h=9.50, lag_h=1.00, n_res=1) + 0.45 * _exp_uh(pe_m, tau_h=8.50, lag_h=0.0, n_res=1)
-
-    feat["bt_q_imp"] = bt_imp.clip(lower=0.0)
-    feat["bt_q_body"] = np.power(bt_body.clip(lower=0.0), 0.85)
+    # Raccordo semi-distribuito Alto (+1.6..1.75h) + Medio (+0.45h) -> Borgo Tossignano (332 km²)
+    feat["bt_q_alto_imp"] = _exp_uh(pe_a, tau_h=0.90, lag_h=1.75, n_res=2).clip(lower=0.0)
+    feat["bt_q_medio_imp"] = _exp_uh(pe_m, tau_h=0.95, lag_h=0.45, n_res=2).clip(lower=0.0)
+    feat["bt_q_alto_body"] = np.power(_exp_uh(pe_a, tau_h=2.80, lag_h=1.60, n_res=2).clip(lower=0.0), 0.85)
+    feat["bt_q_medio_body"] = np.power(_exp_uh(pe_m, tau_h=2.60, lag_h=0.45, n_res=2).clip(lower=0.0), 0.85)
+    bt_slow = 0.50 * _exp_uh(pe_a, tau_h=9.50, lag_h=1.00, n_res=1) + 0.50 * _exp_uh(pe_m, tau_h=8.50, lag_h=0.0, n_res=1)
     feat["bt_q_slow"] = bt_slow
     feat["bt_seas_base"] = seas_pos
 

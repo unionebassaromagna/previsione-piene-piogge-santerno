@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 BASE_DIR = Path(__file__).resolve().parent
 WEIGHTS_CACHE_PATH = BASE_DIR / "pesi_santerno.json"
 METRIC_CRS = "EPSG:25832"  # ETRS89 / UTM zone 32N (distanze e aree in metri)
+DEFAULT_IDW_K_NEAREST = 4
 
 
 def load_rain_gauges(gauges_path: Path) -> gpd.GeoDataFrame:
@@ -126,12 +127,15 @@ def _idw_weights_for_geometry(
     power: float = 2.0,
     spacing_m: float = 500.0,
     min_dist_m: float = 100.0,
+    k_nearest: Optional[int] = DEFAULT_IDW_K_NEAREST,
+    min_weight: float = 1e-4,
 ) -> Tuple[Dict[str, float], int]:
     """
     Calcola il peso medio IDW di ciascun pluviometro su `geom`:
     1. Crea i punti della griglia dentro `geom`.
-    2. Per ogni punto calcola w_i = 1 / max(d_i, min_dist_m)^power e normalizza (somma = 1).
-    3. Fa la media dei pesi su tutti i punti interni a `geom`.
+    2. Per ogni punto mantiene eventualmente i `k_nearest` pluviometri più vicini,
+       calcola w_i = 1 / max(d_i, min_dist_m)^power e normalizza (somma = 1).
+    3. Fa la media dei pesi su tutti i punti interni a `geom`, filtra `< min_weight` e rinormalizza.
     """
     grid_xy = _generate_grid_points_inside(geom, spacing_m=spacing_m)
     n_pts = len(grid_xy)
@@ -143,6 +147,13 @@ def _idw_weights_for_geometry(
     dist_safe = np.maximum(dist, float(min_dist_m))
 
     inv_p = 1.0 / (dist_safe ** float(power))
+    if k_nearest is not None and 0 < int(k_nearest) < len(gauge_ids):
+        k = int(k_nearest)
+        idx_part = np.argpartition(dist, k, axis=1)[:, :k]
+        mask_k = np.zeros_like(dist, dtype=bool)
+        mask_k[np.arange(n_pts)[:, None], idx_part] = True
+        inv_p = np.where(mask_k, inv_p, 0.0)
+
     row_sums = inv_p.sum(axis=1, keepdims=True)
     norm_w = inv_p / np.where(row_sums > 0.0, row_sums, 1.0)
 
@@ -152,11 +163,15 @@ def _idw_weights_for_geometry(
         return {}, n_pts
 
     mean_w = mean_w / tot
-    weights_dict = {
-        gid: round(float(w), 6)
+    filtered = [
+        (gid, float(w))
         for gid, w in sorted(zip(gauge_ids, mean_w), key=lambda kv: kv[1], reverse=True)
-        if float(w) > 0.0
-    }
+        if float(w) >= float(min_weight)
+    ]
+    filt_tot = sum(w for _, w in filtered)
+    if filt_tot <= 0.0:
+        return {}, n_pts
+    weights_dict = {gid: round(w / filt_tot, 6) for gid, w in filtered}
     return weights_dict, n_pts
 
 
@@ -167,6 +182,7 @@ def compute_idw_weights(
     spacing_m: float = 500.0,
     min_dist_m: float = 100.0,
     max_buffer_m: float = 35_000.0,
+    k_nearest: Optional[int] = DEFAULT_IDW_K_NEAREST,
 ) -> dict:
     """
     Calcola i pesi IDW dei pluviometri sull'intero bacino del Fiume Santerno
@@ -216,6 +232,7 @@ def compute_idw_weights(
         power=power,
         spacing_m=spacing_m,
         min_dist_m=min_dist_m,
+        k_nearest=k_nearest,
     )
 
     subbasins: Dict[str, dict] = {}
@@ -234,6 +251,7 @@ def compute_idw_weights(
             power=power,
             spacing_m=spacing_m,
             min_dist_m=min_dist_m,
+            k_nearest=k_nearest,
         )
         if sb_weights:
             subbasins[sb_name] = {
@@ -249,10 +267,6 @@ def compute_idw_weights(
     from shapely.geometry import Polygon
 
     total_wgs = gpd.GeoSeries([total_basin_geom], crs=METRIC_CRS).to_crs("EPSG:4326").iloc[0].buffer(0)
-    near_local_mask = gauges_near.geometry.intersects(total_basin_geom.buffer(15_000.0))
-    gauges_sub = gauges_near[near_local_mask].copy().reset_index(drop=True) if near_local_mask.any() else gauges_near
-    sub_xy = np.column_stack([gauges_sub.geometry.x.to_numpy(), gauges_sub.geometry.y.to_numpy()])
-    sub_ids = gauges_sub["station_id"].astype(str).tolist()
 
     def _band_polygon_wgs(c_lo: float, c_hi: float) -> Polygon:
         x0, x1 = 10.8, 12.2
@@ -275,11 +289,12 @@ def compute_idw_weights(
         sec_m = gpd.GeoSeries([sec_wgs], crs="EPSG:4326").to_crs(METRIC_CRS).iloc[0]
         sec_w, sec_pts = _idw_weights_for_geometry(
             geom=sec_m,
-            gauge_xy=sub_xy,
-            gauge_ids=sub_ids,
-            power=2.5,
+            gauge_xy=gauge_xy,
+            gauge_ids=gauge_ids,
+            power=power,
             spacing_m=spacing_m,
             min_dist_m=min_dist_m,
+            k_nearest=k_nearest,
         )
         if sec_w:
             subbasins[sec_name] = {
@@ -288,11 +303,16 @@ def compute_idw_weights(
                 "weights": sec_w,
             }
 
+    active_ids = set(basin_weights.keys())
+    for sb_info in subbasins.values():
+        active_ids.update(sb_info.get("weights", {}).keys())
+
     gauges_wgs = gauges_near.to_crs("EPSG:4326")
     return {
         "basin": "Fiume Santerno",
         "method": "IDW",
         "power": float(power),
+        "k_nearest": None if k_nearest is None else int(k_nearest),
         "spacing_m": float(spacing_m),
         "min_dist_m": float(min_dist_m),
         "crs": METRIC_CRS,
@@ -307,6 +327,7 @@ def compute_idw_weights(
                 "lon": round(float(pt.x), 6),
             }
             for (_, r), pt in zip(gauges_near.iterrows(), gauges_wgs.geometry)
+            if str(r["station_id"]) in active_ids
         ],
     }
 
@@ -358,7 +379,13 @@ def main() -> None:
         return
 
     gauges_gdf = load_rain_gauges(gauges_path)
-    payload = compute_idw_weights(shp_paths, gauges_gdf, power=2.0, spacing_m=500.0)
+    payload = compute_idw_weights(
+        shp_paths,
+        gauges_gdf,
+        power=2.0,
+        spacing_m=500.0,
+        k_nearest=DEFAULT_IDW_K_NEAREST,
+    )
     save_weights_cache(payload, WEIGHTS_CACHE_PATH)
     print(f"Calcolo IDW completato ({payload['grid_points']} punti griglia). Salvato in: {WEIGHTS_CACHE_PATH.name}")
     for k, w in list(payload["weights"].items())[:15]:
