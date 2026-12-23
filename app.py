@@ -1453,6 +1453,7 @@ with tab_meteo_rt:
 
         if rt_res is not None and rt_res.get("hydro_latest"):
             _hl = rt_res["hydro_latest"]
+            _hrp = rt_res.get("hydro_recent_peaks") or {}
             _missing_or_stale = [
                 st for st, info in _hl.items() if info.get("status") != "ok"
             ]
@@ -1468,11 +1469,17 @@ with tab_meteo_rt:
                         else ("ARPAE fallback" if _raw_src == "arpae_auto" else "—"))
                     )
                     _t_str = str(_info_h["time_utc"])[:16] + " UTC" if _info_h.get("time_utc") is not None else "—"
+                    _pk12 = _hrp.get(_st_h) or {}
+                    _pk12_val = _pk12.get("peak_level_m")
+                    _pk12_t = _pk12.get("peak_time_utc")
+                    _pk12_t_str = str(_pk12_t)[:16] + " UTC" if _pk12_t is not None and pd.notna(_pk12_t) else "—"
                     _h_rows.append(
                         {
                             "Stazione": _st_h,
                             "Ultimo Livello (m)": _info_h.get("level_m"),
                             "Orario (UTC)": _t_str,
+                            "Max Ultime 12h (m)": _pk12_val,
+                            "Ora Max 12h (UTC)": _pk12_t_str,
                             "Età (h)": _info_h.get("age_hours"),
                             "Stato Sensore": _badge,
                             "Fonte": _src_h,
@@ -1604,10 +1611,33 @@ with tab_meteo_rt:
                         if sat_val is not None
                         else ""
                     )
-                    col_u.metric(
-                        f"Picco previsto Ensemble — {st_u}",
-                        f"{pk_u['peak_level_m']:.2f} m",
-                        f"{str(pk_u['peak_time_utc'])[:16]} UTC | {bias_txt}{sat_txt}",
+                    if pk_u.get("past_peak_dominated"):
+                        _obs_now_u = pk_u.get("obs_at_t0_m")
+                        _fut_pk_u = pk_u.get("future_peak_level_m")
+                        _obs_now_txt = f"{fmt_it(_obs_now_u)} m" if _obs_now_u is not None else "—"
+                        _fut_pk_txt = f"{fmt_it(_fut_pk_u)} m" if _fut_pk_u is not None else "—"
+                        col_u.metric(
+                            f"Picco già osservato (in transito) — {st_u}",
+                            f"{pk_u['peak_level_m']:.2f} m",
+                            f"{str(pk_u['peak_time_utc'])[:16]} UTC | Osservato reale (attuale: {_obs_now_txt} · max futuro: {_fut_pk_txt})",
+                        )
+                    else:
+                        col_u.metric(
+                            f"Picco previsto Ensemble — {st_u}",
+                            f"{pk_u['peak_level_m']:.2f} m",
+                            f"{str(pk_u['peak_time_utc'])[:16]} UTC | {bias_txt}{sat_txt}",
+                        )
+
+                _bt_pk_info = peaks_up.get("Borgo Tossignano") or {}
+                if _bt_pk_info.get("past_peak_dominated"):
+                    _bt_pk_lvl_s = fmt_it(_bt_pk_info.get("peak_level_m"))
+                    _bt_pk_t_s = str(_bt_pk_info.get("peak_time_utc"))[:16]
+                    _bt_now_s = fmt_it(_bt_pk_info.get("obs_at_t0_m"))
+                    st.info(
+                        f"🌊 **Onda di piena già transitata a monte**: a **Borgo Tossignano** è stato registrato un picco reale di "
+                        f"**{_bt_pk_lvl_s} m** alle **{_bt_pk_t_s} UTC** (livello attuale in discesa: **{_bt_now_s} m**). "
+                        "Finché l'onda completa il suo transito verso valle, la propagazione verso **Codrignano, Imola, Mordano, S.Agata e S.Bernardino** "
+                        "resta ancorata a questo picco massimo reale e al suo orario effettivo."
                     )
 
             if not up_curve.empty:
@@ -1665,6 +1695,24 @@ with tab_meteo_rt:
                                 line=dict(color="#d62728", width=3.0, shape="spline", smoothing=0.8),
                             )
                         )
+                    _hydro_df_live = rt_res.get("hydro_levels_df")
+                    if (
+                        isinstance(_hydro_df_live, pd.DataFrame)
+                        and not _hydro_df_live.empty
+                        and sel_live_st in _hydro_df_live.columns
+                    ):
+                        _s_obs_live = pd.to_numeric(_hydro_df_live[sel_live_st], errors="coerce").dropna()
+                        if len(_s_obs_live) >= 2:
+                            fig_up.add_trace(
+                                go.Scatter(
+                                    x=_s_obs_live.index,
+                                    y=_s_obs_live.values,
+                                    mode="lines+markers",
+                                    name=f"{sel_live_st} — Osservato reale (Allerta Meteo ER)",
+                                    line=dict(color="#0f172a", width=2.6),
+                                    marker=dict(size=4, color="#0f172a"),
+                                )
+                            )
                     _y_title_live = f"Livello stimato — {sel_live_st} (m)"
 
                 if "saturazione_pct" in up_curve.columns:
@@ -1676,6 +1724,19 @@ with tab_meteo_rt:
                             yaxis="y2",
                             line=dict(color="#b45309", width=2.0, dash="dot"),
                         )
+                    )
+
+                if not fc_slice.empty:
+                    _t0_live = fc_slice.index[0]
+                    fig_up.add_vline(x=_t0_live, line_width=1.5, line_dash="dash", line_color="#64748b")
+                    fig_up.add_annotation(
+                        x=_t0_live,
+                        y=1.02,
+                        yref="paper",
+                        text="Adesso (t₀)",
+                        showarrow=False,
+                        font=dict(size=10.5, color="#475569"),
+                        xanchor="center",
                     )
 
                 fig_up.update_layout(

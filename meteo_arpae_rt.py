@@ -874,11 +874,16 @@ def fetch_allertameteo_levels(
     step_minutes: int = 15,
     stale_hours: float = 3.0,
     timeout: int = 15,
+    history_hours: int = 24,
+    max_workers: int = 8,
 ) -> Tuple[pd.DataFrame, Dict[str, dict]]:
     """
     Fonte primaria real-time per gli idrometri (B13215, livello in metri)
     dall'endpoint ufficiale Allerta Meteo Emilia-Romagna.
-    Cerca l'ultimo valore valido per ciascuna stazione nelle ultime ore.
+    Se `history_hours > 0`, scarica in parallelo la cronologia recente con risoluzione
+    adattiva (15 min sulle ultime 3h, 30 min da -3h a -12h, 60 min oltre -12h) così da
+    rilevare i picchi reali appena transitati e tracciare la curva osservata.
+    Se `history_hours <= 0`, esegue la ricerca sequenziale dell'ultimo valore valido.
     """
     st_list = [str(s) for s in stations]
     target_norm = {_norm_name(s): s for s in st_list}
@@ -897,38 +902,126 @@ def fetch_allertameteo_levels(
         for st in st_list
     }
 
-    for step in range(max(1, int(lookback_steps))):
-        ts_step = anchor - pd.Timedelta(minutes=step * step_minutes)
-        items = _query_allertameteo_snapshot(ALLERTAMETEO_VAR_HYDRO, ts_step, timeout=timeout)
-        for item in items[1:]:
-            if not isinstance(item, dict):
-                continue
-            val = item.get("value")
-            name = item.get("nomestaz")
-            if val is None or not name:
-                continue
-            st_canonical = target_norm.get(_norm_name(name))
-            if not st_canonical:
-                continue
-            val_f = round(float(val), 2)
-            rows.append((ts_step, st_canonical, val_f))
-            if latest_info[st_canonical]["level_m"] is None:
-                age_h = round(max(0.0, (now_utc - ts_step).total_seconds() / 3600.0), 2)
-                is_recent = age_h <= float(stale_hours)
-                latest_info[st_canonical] = {
-                    "level_m": val_f,
-                    "time_utc": ts_step,
-                    "age_hours": age_h,
-                    "is_recent": bool(is_recent),
-                    "status": "ok" if is_recent else "dato_vecchio",
-                    "soglia1": item.get("soglia1"),
-                    "soglia2": item.get("soglia2"),
-                    "soglia3": item.get("soglia3"),
-                }
+    if int(history_hours) > 0:
+        hist_h = max(1, int(history_hours))
+        ts_set = set()
 
-        # Interrompi appena tutte le stazioni target hanno almeno una lettura recente
-        if all(latest_info[st]["level_m"] is not None for st in st_list):
-            break
+        # Ultime 3 ore (o hist_h se minore) a passo step_minutes (es. 15 min)
+        fine_h = min(3, hist_h)
+        fine_steps = max(1, int(round(fine_h * 60 / max(1, int(step_minutes)))))
+        for i in range(fine_steps):
+            ts_set.add(anchor - pd.Timedelta(minutes=i * int(step_minutes)))
+
+        # Da -3h a -min(12, hist_h)h a passo 30 minuti (allineati a :00 / :30)
+        if hist_h > 3:
+            mid_end_h = min(12, hist_h)
+            t_cur = (anchor - pd.Timedelta(hours=3)).floor("30min")
+            t_lim = (anchor - pd.Timedelta(hours=mid_end_h)).floor("30min")
+            while t_cur >= t_lim:
+                ts_set.add(t_cur)
+                t_cur -= pd.Timedelta(minutes=30)
+
+        # Da -12h a -hist_h a passo 60 minuti (allineati a :00)
+        if hist_h > 12:
+            t_cur = (anchor - pd.Timedelta(hours=12)).floor("1h")
+            t_lim = (anchor - pd.Timedelta(hours=hist_h)).floor("1h")
+            while t_cur >= t_lim:
+                ts_set.add(t_cur)
+                t_cur -= pd.Timedelta(hours=1)
+
+        timestamps = sorted(ts_set, reverse=True)
+
+        def _fetch_step(ts_s: pd.Timestamp) -> Tuple[pd.Timestamp, Optional[List[dict]], Optional[Exception]]:
+            try:
+                return ts_s, _query_allertameteo_snapshot(ALLERTAMETEO_VAR_HYDRO, ts_s, timeout=timeout), None
+            except Exception as exc:
+                return ts_s, None, exc
+
+        n_workers = max(1, min(int(max_workers), len(timestamps)))
+        with ThreadPoolExecutor(max_workers=n_workers) as ex:
+            fetched_results = list(ex.map(_fetch_step, timestamps))
+
+        success_count = 0
+        first_exc: Optional[Exception] = None
+        snapshots: List[Tuple[pd.Timestamp, List[dict]]] = []
+        for ts_s, items, exc in fetched_results:
+            if exc is not None or items is None:
+                if first_exc is None and exc is not None:
+                    first_exc = exc
+                continue
+            success_count += 1
+            snapshots.append((ts_s, items))
+
+        if success_count == 0 and first_exc is not None:
+            raise first_exc
+
+        # Ordina dal più recente al più vecchio per determinare latest_info in modo deterministico
+        snapshots.sort(key=lambda pair: pair[0], reverse=True)
+        for ts_step, items in snapshots:
+            for item in items[1:]:
+                if not isinstance(item, dict):
+                    continue
+                val = item.get("value")
+                name = item.get("nomestaz")
+                if val is None or not name:
+                    continue
+                st_canonical = target_norm.get(_norm_name(name))
+                if not st_canonical:
+                    continue
+                try:
+                    val_raw = float(val)
+                except (TypeError, ValueError):
+                    continue
+                if np.isnan(val_raw) or val_raw < -5.0 or val_raw > 25.0:
+                    continue
+                val_f = round(val_raw, 2)
+                rows.append((ts_step, st_canonical, val_f))
+                if latest_info[st_canonical]["level_m"] is None:
+                    age_h = round(max(0.0, (now_utc - ts_step).total_seconds() / 3600.0), 2)
+                    is_recent = age_h <= float(stale_hours)
+                    latest_info[st_canonical] = {
+                        "level_m": val_f,
+                        "time_utc": ts_step,
+                        "age_hours": age_h,
+                        "is_recent": bool(is_recent),
+                        "status": "ok" if is_recent else "dato_vecchio",
+                        "soglia1": item.get("soglia1"),
+                        "soglia2": item.get("soglia2"),
+                        "soglia3": item.get("soglia3"),
+                    }
+    else:
+        for step in range(max(1, int(lookback_steps))):
+            ts_step = anchor - pd.Timedelta(minutes=step * step_minutes)
+            items = _query_allertameteo_snapshot(ALLERTAMETEO_VAR_HYDRO, ts_step, timeout=timeout)
+            for item in items[1:]:
+                if not isinstance(item, dict):
+                    continue
+                val = item.get("value")
+                name = item.get("nomestaz")
+                if val is None or not name:
+                    continue
+                st_canonical = target_norm.get(_norm_name(name))
+                if not st_canonical:
+                    continue
+                val_f = round(float(val), 2)
+                rows.append((ts_step, st_canonical, val_f))
+                if latest_info[st_canonical]["level_m"] is None:
+                    age_h = round(max(0.0, (now_utc - ts_step).total_seconds() / 3600.0), 2)
+                    is_recent = age_h <= float(stale_hours)
+                    latest_info[st_canonical] = {
+                        "level_m": val_f,
+                        "time_utc": ts_step,
+                        "age_hours": age_h,
+                        "is_recent": bool(is_recent),
+                        "status": "ok" if is_recent else "dato_vecchio",
+                        "soglia1": item.get("soglia1"),
+                        "soglia2": item.get("soglia2"),
+                        "soglia3": item.get("soglia3"),
+                    }
+
+            # Interrompi appena tutte le stazioni target hanno almeno una lettura recente
+            if all(latest_info[st]["level_m"] is not None for st in st_list):
+                break
 
     if not rows:
         return pd.DataFrame(columns=st_list), latest_info

@@ -14,8 +14,9 @@ nuove osservazioni reali di precipitazione e livelli idrometrici ARPAE SIMC:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, Mapping, Optional, Sequence
+from typing import Dict, Mapping, Optional, Sequence, Tuple
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -44,8 +45,61 @@ from pesi_bacino import WEIGHTS_CACHE_PATH, load_weights_cache
 from propagazione_picchi import load_propagation_model, propagate_peaks
 
 
+TRANSIT_MARGIN_MINUTES = 180
+HYDRO_HISTORY_HOURS = 24
+
+
 def _load_or_train_rain_level_bundle() -> dict:
     return load_or_train_rain_level_bundle()
+
+
+def _normalize_hydro_df_index(hydro_df: Optional[pd.DataFrame]) -> pd.DataFrame:
+    if hydro_df is None or hydro_df.empty:
+        return pd.DataFrame(columns=list(SANTERNO_HYDRO_STATIONS))
+    df = hydro_df.copy()
+    idx = pd.to_datetime(df.index, errors="coerce")
+    if getattr(idx, "tz", None) is not None:
+        idx = idx.tz_convert("UTC").tz_localize(None)
+    df.index = idx
+    df = df[~df.index.isna()].sort_index()
+    return df
+
+
+def _extract_recent_station_peak(
+    hydro_df: Optional[pd.DataFrame],
+    station: str,
+    window_start: pd.Timestamp,
+    window_end: pd.Timestamp,
+) -> Tuple[Optional[float], Optional[pd.Timestamp]]:
+    """
+    Estrae il massimo livello idrometrico reale osservato per `station`
+    nella finestra `(window_start, window_end]` in UTC tz-naive, filtrando
+    eventuali outlier non fisici fuori da `[-5.0, 25.0]`.
+    """
+    if hydro_df is None or hydro_df.empty or station not in hydro_df.columns:
+        return None, None
+    ws = pd.Timestamp(window_start)
+    we = pd.Timestamp(window_end)
+    if ws.tzinfo is not None:
+        ws = ws.tz_convert("UTC").tz_localize(None)
+    if we.tzinfo is not None:
+        we = we.tz_convert("UTC").tz_localize(None)
+
+    s = pd.to_numeric(hydro_df[station], errors="coerce").dropna()
+    if s.empty:
+        return None, None
+    s = s[(s >= -5.0) & (s <= 25.0)]
+    if s.empty:
+        return None, None
+    idx = s.index
+    if getattr(idx, "tz", None) is not None:
+        s.index = idx.tz_convert("UTC").tz_localize(None)
+    s_win = s.loc[(s.index > ws) & (s.index <= we)]
+    if s_win.empty:
+        return None, None
+    pk_ts = s_win.idxmax()
+    pk_val = float(s_win.loc[pk_ts])
+    return round(pk_val, 2), pd.Timestamp(pk_ts)
 
 
 def _download_current_arpae_gz(year_month: Optional[str] = None) -> bytes:
@@ -118,6 +172,7 @@ def run_realtime_assimilation(
                 hydro_levels_df, hydro_latest = fetch_allertameteo_levels(
                     SANTERNO_HYDRO_STATIONS,
                     stale_hours=stale_hours,
+                    history_hours=HYDRO_HISTORY_HOURS,
                 )
                 for st_info in hydro_latest.values():
                     st_info["source"] = "allerta_meteo" if st_info["level_m"] is not None else "nessuno"
@@ -158,8 +213,24 @@ def run_realtime_assimilation(
             except Exception as exc:
                 observed_error = f"{observed_error + ' | ' if observed_error else ''}{exc}"
 
+    hydro_levels_df = _normalize_hydro_df_index(hydro_levels_df)
+
     # 2. Applica eventuale sovrascrittura manuale dell'utente sui livelli osservati
     now_utc = pd.Timestamp.utcnow().tz_localize(None).floor("min")
+    ref_now_12h = hydro_levels_df.index.max() if not hydro_levels_df.empty else now_utc
+    hydro_recent_peaks: Dict[str, dict] = {}
+    for st in SANTERNO_HYDRO_STATIONS:
+        pk12_m, pk12_ts = _extract_recent_station_peak(
+            hydro_levels_df,
+            st,
+            ref_now_12h - pd.Timedelta(hours=12),
+            ref_now_12h,
+        )
+        hydro_recent_peaks[st] = {
+            "peak_level_m": pk12_m,
+            "peak_time_utc": pk12_ts,
+        }
+
     effective_upstream_levels: Dict[str, float] = {}
     for st in SANTERNO_HYDRO_STATIONS:
         manual_val = observed_levels_now.get(st) if observed_levels_now else None
@@ -195,6 +266,7 @@ def run_realtime_assimilation(
             "observed_error": observed_error,
             "hydro_levels_df": hydro_levels_df,
             "hydro_latest": hydro_latest,
+            "hydro_recent_peaks": hydro_recent_peaks,
             "models_areal": {},
             "unified_rainfall": pd.DataFrame(),
             "upstream_curve": pd.DataFrame(),
@@ -238,6 +310,15 @@ def run_realtime_assimilation(
             else pd.Series(True, index=unified_s.index)
         )
         t0_s = unified_s.index[fc_mask_s][0] if fc_mask_s.any() else unified_s.index[0]
+        if not hydro_levels_df.empty:
+            hydro_max_ts = hydro_levels_df.index.max()
+            if abs((hydro_max_ts - t0_s).total_seconds()) <= 48 * 3600:
+                ref_now = max(t0_s, hydro_max_ts)
+            else:
+                ref_now = t0_s
+        else:
+            ref_now = t0_s
+
         for st, pk in peaks_s.items():
             col = f"{st}_livello_m"
             raw_t0 = float(raw_curve_s.loc[t0_s, col]) if col in raw_curve_s.columns else None
@@ -248,17 +329,74 @@ def run_realtime_assimilation(
             pk["bias_correction_m"] = (
                 round(obs_t0 - raw_t0, 2) if (obs_t0 is not None and raw_t0 is not None) else 0.0
             )
+            pk["future_peak_level_m"] = pk["peak_level_m"]
+            pk["future_peak_time_utc"] = pk["peak_time_utc"]
+            pk["past_peak_dominated"] = False
+            pk["past_peak_level_m"] = None
+            pk["past_peak_time_utc"] = None
+
+            if (
+                pk["obs_source"] != "manuale"
+                and not hydro_levels_df.empty
+                and st in hydro_levels_df.columns
+            ):
+                max_lag_min = int(
+                    prop_model.get("relations", {}).get(st, {}).get("S.Bernardino", {}).get("lag_minutes", 425)
+                )
+                transit_window = pd.Timedelta(minutes=max_lag_min + TRANSIT_MARGIN_MINUTES)
+                past_pk_m, past_pk_ts = _extract_recent_station_peak(
+                    hydro_levels_df,
+                    st,
+                    ref_now - transit_window,
+                    ref_now,
+                )
+                pk["past_peak_level_m"] = past_pk_m
+                pk["past_peak_time_utc"] = past_pk_ts
+
+                if past_pk_m is not None and past_pk_ts is not None:
+                    lowflow_ref = 0.35 if st == "Borgo Tossignano" else 0.85
+                    obs_now = pk.get("obs_at_t0_m")
+                    is_real_wave = (past_pk_m > lowflow_ref + 0.20) or (
+                        obs_now is not None and (past_pk_m - float(obs_now)) >= 0.15
+                    )
+                    if is_real_wave and past_pk_m > float(pk["future_peak_level_m"]) + 0.02:
+                        pk["peak_level_m"] = past_pk_m
+                        pk["peak_time_utc"] = past_pk_ts
+                        pk["past_peak_dominated"] = True
+                        if "saturazione_pct" in anchored_curve_s.columns and not anchored_curve_s.empty:
+                            near_pos = int(np.argmin(np.abs((anchored_curve_s.index - past_pk_ts).total_seconds())))
+                            pk["peak_saturation_pct"] = round(
+                                float(anchored_curve_s["saturazione_pct"].iloc[near_pos]), 1
+                            )
+
+                # Innesta la forma d'onda reale osservata in anchored_curve_s per gli istanti <= t0_s
+                s_obs_raw = pd.to_numeric(hydro_levels_df[st], errors="coerce").dropna()
+                s_obs_raw = s_obs_raw[(s_obs_raw >= -5.0) & (s_obs_raw <= 25.0)]
+                if not s_obs_raw.empty and col in anchored_curve_s.columns:
+                    s_obs_hr = s_obs_raw.resample("1h").mean().dropna()
+                    if past_pk_m is not None and past_pk_ts is not None:
+                        pk_hr = past_pk_ts.floor("1h")
+                        if pk_hr in s_obs_hr.index:
+                            s_obs_hr.loc[pk_hr] = max(float(s_obs_hr.loc[pk_hr]), float(past_pk_m))
+                    idx_overlap = anchored_curve_s.index.intersection(s_obs_hr.index)
+                    idx_overlap = idx_overlap[idx_overlap <= t0_s]
+                    if len(idx_overlap) > 0:
+                        anchored_curve_s.loc[idx_overlap, col] = np.round(
+                            s_obs_hr.loc[idx_overlap].to_numpy(dtype=float), 3
+                        )
 
         obs_inputs_s = to_propagation_inputs(peaks_s, stations=driver_stations)
         bt_pk_s = peaks_s.get("Borgo Tossignano", {})
+        bt_pk_time = bt_pk_s.get("peak_time_utc")
         rain_ctx_s = extract_propagation_rain_context(
             unified_s,
-            peak_time_utc=bt_pk_s.get("peak_time_utc"),
+            peak_time_utc=bt_pk_time,
             bt_peak_m=bt_pk_s.get("peak_level_m"),
         )
         ds_table_s = propagate_peaks(prop_model, obs_inputs_s, rain_context=rain_ctx_s)
 
         manual_driver = any(peaks_s.get(drv, {}).get("obs_source") == "manuale" for drv in driver_stations)
+        any_past_dominated = any(peaks_s.get(drv, {}).get("past_peak_dominated", False) for drv in driver_stations)
         wave_strengths = []
         rises_now = []
         excesses_lowflow = []
@@ -278,7 +416,8 @@ def run_realtime_assimilation(
                     wave_strengths.append(exc)
 
         is_dry_stable = (
-            bool(rises_now)
+            not any_past_dominated
+            and bool(rises_now)
             and max(rises_now) < 0.05
             and (max(excesses_lowflow) if excesses_lowflow else 0.0) < 0.20
         )
@@ -298,23 +437,34 @@ def run_realtime_assimilation(
                 pk_st = peaks_s[st_name]
                 row["livello_m"] = pk_st["peak_level_m"]
                 row["orario"] = pk_st["peak_time_utc"]
-                row["stato"] = (
-                    "Stabile (nessuna piena)"
-                    if (obs_lvl is not None and abs(float(pk_st["peak_level_m"]) - float(obs_lvl)) < 0.05)
-                    else "Stimato (ML)"
-                )
-                row["stazioni_guida"] = "Modello pioggia → livello"
+                if pk_st.get("past_peak_dominated"):
+                    row["stato"] = "Picco già osservato"
+                    row["stazioni_guida"] = "Osservato recente (picco di monte)"
+                else:
+                    row["stato"] = (
+                        "Stabile (nessuna piena)"
+                        if (obs_lvl is not None and abs(float(pk_st["peak_level_m"]) - float(obs_lvl)) < 0.05)
+                        else "Stimato (ML)"
+                    )
+                    row["stazioni_guida"] = "Modello pioggia → livello"
                 continue
 
             if st_name in driver_stations:
-                if is_dry_stable:
+                if peaks_s.get(st_name, {}).get("past_peak_dominated"):
+                    row["stato"] = "Picco già osservato (onda in transito)"
+                    row["stazioni_guida"] = "Osservato recente (picco di monte)"
+                elif is_dry_stable:
                     row["stato"] = "Stabile (nessuna piena)"
+                    row["stazioni_guida"] = "Modello pioggia → livello"
                 elif manual_driver and obs_lvl is not None and abs(float(row["livello_m"]) - float(obs_lvl)) < 0.05:
                     row["stato"] = "Osservato (manuale)"
+                    row["stazioni_guida"] = "Modello pioggia → livello"
                 else:
                     row["stato"] = "Stimato (ML)"
-                row["stazioni_guida"] = "Modello pioggia → livello"
-            elif obs_lvl is not None and row["livello_m"] is not None:
+                    row["stazioni_guida"] = "Modello pioggia → livello"
+                continue
+
+            if obs_lvl is not None and row["livello_m"] is not None:
                 raw_prop = float(row["livello_m"])
                 if is_dry_stable:
                     row["livello_m"] = round(float(obs_lvl), 2)
@@ -323,6 +473,40 @@ def run_realtime_assimilation(
                     target_flood = max(float(obs_lvl), raw_prop)
                     anchored_val = (1.0 - blend_w) * float(obs_lvl) + blend_w * target_flood
                     row["livello_m"] = round(float(anchored_val), 2)
+
+            if row["livello_m"] is not None:
+                if bt_pk_time is not None and pd.Timestamp(bt_pk_time) <= ref_now:
+                    win_start_ds = pd.Timestamp(bt_pk_time) - pd.Timedelta(hours=1)
+                else:
+                    win_start_ds = ref_now - pd.Timedelta(hours=12)
+                ds_past_m, ds_past_ts = _extract_recent_station_peak(
+                    hydro_levels_df,
+                    st_name,
+                    win_start_ds,
+                    ref_now,
+                )
+                if ds_past_m is not None and ds_past_m > float(row["livello_m"]) + 0.02:
+                    row["livello_m"] = ds_past_m
+                    row["orario"] = ds_past_ts
+                    row["stato"] = "Picco già osservato"
+                    row["stazioni_guida"] = "Osservato reale"
+                elif any_past_dominated:
+                    row_t = row.get("orario")
+                    is_passed_and_falling = (
+                        row_t is not None
+                        and pd.notna(row_t)
+                        and pd.Timestamp(row_t) < ref_now - pd.Timedelta(minutes=45)
+                        and ds_past_m is not None
+                        and obs_lvl is not None
+                        and float(obs_lvl) < ds_past_m - 0.05
+                    )
+                    if is_passed_and_falling:
+                        row["livello_m"] = ds_past_m
+                        row["orario"] = ds_past_ts
+                        row["stato"] = "Picco già osservato"
+                        row["stazioni_guida"] = "Osservato reale"
+                    else:
+                        row["stato"] = "Onda in transito (da picco monte)"
 
         full_curve_s = build_all_station_curves(
             anchored_curve_s,
@@ -357,6 +541,7 @@ def run_realtime_assimilation(
         "observed_error": observed_error,
         "hydro_levels_df": hydro_levels_df,
         "hydro_latest": hydro_latest,
+        "hydro_recent_peaks": hydro_recent_peaks,
         "models_areal": models_areal,
         "unified_rainfall": ens_scenario["unified_rainfall"],
         "upstream_curve": ens_scenario["upstream_curve"],
